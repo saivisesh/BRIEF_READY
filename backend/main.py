@@ -132,7 +132,7 @@ if not GEMINI_API_KEY:
     raise ValueError("GEMINI_API_KEY is missing. Check your .env file.")
 
 client = genai.Client(api_key=GEMINI_API_KEY)
-logger.info("Gemini client initialised (model: gemini-2.0-flash-lite)")
+logger.info("Gemini client initialised (model: gemini-3.5-flash-lite)")
 
 _default_origins = "http://localhost:5173,http://127.0.0.1:5173"
 _allowed_origins = [
@@ -237,7 +237,7 @@ def call_gemini(prompt: str, schema, retries: int = 2) -> str:
     for attempt in range(retries + 1):
         try:
             response = client.models.generate_content(
-                model="gemini-2.0-flash-lite",
+                model="gemini-3.5-flash-lite",
                 contents=prompt,
                 config={
                     "response_mime_type": "application/json",
