@@ -1,4 +1,5 @@
 
+import logging
 import os
 import time
 import uuid
@@ -116,6 +117,12 @@ class RefinementRequest(BaseModel):
 # APPLICATION SETUP
 # -----------------------------------------------------------------------
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+logger = logging.getLogger("briefready")
+
 app = FastAPI(title="BriefReady API")
 
 load_dotenv()
@@ -125,6 +132,7 @@ if not GEMINI_API_KEY:
     raise ValueError("GEMINI_API_KEY is missing. Check your .env file.")
 
 client = genai.Client(api_key=GEMINI_API_KEY)
+logger.info("Gemini client initialised (model: gemini-2.0-flash-lite)")
 
 _default_origins = "http://localhost:5173,http://127.0.0.1:5173"
 _allowed_origins = [
@@ -239,11 +247,19 @@ def call_gemini(prompt: str, schema, retries: int = 2) -> str:
             return response.text
         except (ClientError, ServerError) as e:
             last_error = e
+            logger.error(
+                "Gemini API error on attempt %d/%d: %s code=%s",
+                attempt + 1, retries + 1, type(e).__name__, getattr(e, "code", "unknown"),
+            )
             if attempt < retries and e.code in (429, 503):
                 time.sleep(2 ** attempt)
                 continue
             raise
-        except APIError:
+        except APIError as e:
+            logger.error(
+                "Gemini APIError on attempt %d/%d: %s code=%s",
+                attempt + 1, retries + 1, type(e).__name__, getattr(e, "code", "unknown"),
+            )
             raise
     raise last_error
 
@@ -791,7 +807,8 @@ def analyze_project(data: ProjectRequest):
         return run_pipeline(data.request, extraction_prompt)
     except HTTPException:
         raise
-    except Exception:
+    except Exception as e:
+        logger.exception("Unhandled exception in /analyze: %s", type(e).__name__)
         raise HTTPException(
             status_code=502,
             detail="Unable to analyse the request right now. Please try again.",
@@ -811,7 +828,8 @@ def refine_project(data: RefinementRequest):
         return run_pipeline(data.request, extraction_prompt, data.client_answers)
     except HTTPException:
         raise
-    except Exception:
+    except Exception as e:
+        logger.exception("Unhandled exception in /refine: %s", type(e).__name__)
         raise HTTPException(
             status_code=502,
             detail="Unable to update the project brief right now. Please try again.",
